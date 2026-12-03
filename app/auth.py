@@ -18,5 +18,5 @@ def require_token(authorization: Annotated[str | None, Header()] = None) -> None
         raise UNAUTHORIZED
 
     scheme, _, token = authorization.partition(" ")
-    if scheme != "Bearer" or not secrets.compare_digest(token, expected):
+    if scheme != "Bearer" or not secrets.compare_digest(token.encode(), expected.encode()):
         raise UNAUTHORIZED

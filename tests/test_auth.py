@@ -64,3 +64,9 @@ def test_every_token_is_rejected_when_api_token_is_not_configured(anonymous, mon
     )
 
     assert response.status_code == 401
+
+
+def test_non_ascii_token_is_rejected_not_a_server_error(anonymous):
+    response = anonymous.get("/readings", headers={"Authorization": "Bearer tést".encode("latin-1")})
+
+    assert response.status_code == 401
