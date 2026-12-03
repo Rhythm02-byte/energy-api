@@ -1,14 +1,16 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import psycopg
-from fastapi import Depends, FastAPI, Response, status
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import AwareDatetime, BaseModel, Field
 
+from app import grid
 from app.auth import require_token
 from app.db import SCHEMA, connect
 
@@ -26,10 +28,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Energy Data API", lifespan=lifespan)
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Same as FastAPI's default 422, minus the echoed input: a value like Infinity
+    # can't be written as JSON, so echoing it turned a 422 into a 500.
+    errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
 class ReadingIn(BaseModel):
     device_id: str = Field(min_length=1)
-    kwh: Annotated[float, Field(ge=0)]
-    timestamp: datetime
+    kwh: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+    timestamp: AwareDatetime
 
 
 class Reading(ReadingIn):
@@ -56,6 +66,15 @@ def health(response: Response) -> dict[str, str]:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "unavailable", "database": "unreachable"}
     return {"status": "ok", "database": "ok"}
+
+
+@app.get("/grid")
+def live_grid() -> dict:
+    # Public data, so no token. Upstream failures become a 502 instead of a crash.
+    try:
+        return grid.current_grid()
+    except Exception as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Energy-Charts is unreachable right now.") from exc
 
 
 @app.post(

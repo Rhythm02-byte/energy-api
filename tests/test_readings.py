@@ -71,3 +71,21 @@ def test_missing_device_id_is_rejected():
     response = client.post("/readings", json=payload)
 
     assert response.status_code == 422
+
+
+def test_infinite_kwh_is_rejected():
+    # JSON allows Infinity through Pydantic; stored, it comes back as null and breaks the dashboard.
+    body = '{"device_id": "meter-1", "kwh": Infinity, "timestamp": "2026-10-24T10:00:00Z"}'
+
+    response = client.post("/readings", content=body, headers={"Content-Type": "application/json"})
+
+    assert response.status_code == 422
+
+
+def test_timestamp_without_timezone_is_rejected():
+    # Without an offset the server would guess its own timezone, which differs between machines.
+    payload = {"device_id": "meter-1", "kwh": 1.0, "timestamp": "2026-10-24T10:00:00"}
+
+    response = client.post("/readings", json=payload)
+
+    assert response.status_code == 422
