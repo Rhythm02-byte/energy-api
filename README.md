@@ -58,6 +58,20 @@ Interactive docs: http://127.0.0.1:8000/docs
 ./.venv/bin/python -m pytest -q
 ```
 
+## Simulate a smart meter
+
+`scripts/simulate_meter.py` sends realistic readings for two devices (`home-main` and `fridge`), like a real smart meter. It first replays the last few hours quickly so the dashboard fills up, then sends one reading per device every 15 minutes. Values follow a winter day in a 2-3 person flat: low at night, with the peak in the evening.
+
+```bash
+# Against the local server
+API_TOKEN=change-me python3 scripts/simulate_meter.py
+
+# Against the deployed site
+API_TOKEN=<your token> python3 scripts/simulate_meter.py --url https://energy-api.vercel.app
+```
+
+Options: `--hours 6` (how much history to replay), `--delay 1` (seconds between replayed readings), `--once` (stop after the replay). Stop with Ctrl+C. It needs only the standard library.
+
 ## Endpoints
 
 | Method | Path | Description |
